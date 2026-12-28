@@ -1,3 +1,4 @@
+import { bmeDirections, msePeople } from "../src/roster.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -7,7 +8,7 @@ import { supervisorManualOverrides } from "./supervisor-manual-overrides.js";
 const ROOT = process.cwd();
 const CACHE_DIR = path.join(ROOT, ".codex-cache", "supervisors");
 const OUTPUT = path.join(ROOT, "src", "supervisorDetails.js");
-const APP_SOURCE = path.join(ROOT, "src", "App.jsx");
+
 const INDEX_TIMEOUT_MS = 60000;
 const PROFILE_TIMEOUT_MS = 2500;
 const FETCH_PROFILE_DETAILS = process.env.BUAA_FETCH_PROFILES === "1";
@@ -212,17 +213,13 @@ async function loadExistingDetails() {
   }
 }
 
-function getTargetNames(appSource) {
-  const mentorBlocks = [...appSource.matchAll(/mentors:\s*\[([\s\S]*?)\]/g)].map((match) => match[1]);
-  const bme = new Set(
-    mentorBlocks.flatMap((block) => [...block.matchAll(/"([^"]+)"/g)].map((match) => cleanName(match[1]))),
-  );
-  const mseBlock = appSource.match(/const msePeople = \[([\s\S]*?)\];/)?.[1] ?? "";
+function getTargetNames() {
+  const bme = new Set(bmeDirections.flatMap(({ mentors }) => mentors.map(cleanName)));
   const mseProfiles = new Map(
-    [...mseBlock.matchAll(/\["([^"]+)",\s*"([^"]+)"\]/g)]
-      .map((match) => [cleanName(match[1]), normalizeUrl(match[2], URLS.msePeople)])
+    msePeople.map(([name, url]) => [cleanName(name), normalizeUrl(url, URLS.msePeople)])
       .filter(([name, url]) => name && url),
   );
+  if (!bme.size || !mseProfiles.size) throw new Error("Empty school roster");
   const mse = new Set(mseProfiles.keys());
   return { bme, mse, mseProfiles, all: new Set([...bme, ...mse]) };
 }
@@ -1225,7 +1222,7 @@ function sanitizeDetails(details) {
 
 async function main() {
   const existing = await loadExistingDetails();
-  const targetNames = getTargetNames(await fs.readFile(APP_SOURCE, "utf8"));
+  const targetNames = getTargetNames();
   const bmeFallbacksForMse = pickSharedTeacherFallbacks(existing.bme ?? {}, targetNames.mse);
   const bmeManualOverrides = pickNames(supervisorManualOverrides.bme ?? {}, targetNames.bme);
   const mseManualOverrides = pickNames(supervisorManualOverrides.mse ?? {}, targetNames.mse);

@@ -1,9 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import { supervisorDetails } from "../src/supervisorDetails.js";
-
-const APP_SOURCE = path.join(process.cwd(), "src", "App.jsx");
-const appSource = fs.readFileSync(APP_SOURCE, "utf8");
+import { bmeDirections, msePeople } from "../src/roster.js";
 
 const ALLOWED_TAGS = new Set(["硕士生导师", "博士生导师", "兼职导师"]);
 const PROFILE_NOISE_RE = /var\s+codeInfo|window\.location|jQuery\(|qrcode|二维码|扫描手机二维码|欢迎您的访问|您是第|开通时间|最后更新时间|登录\|\s*English\s*\|\s*手机版|_tsites_com_view_mode_type_|ImageScale|点击次数|发布时间|友情链接|Site Map|版权所有|Copyright/i;
@@ -18,14 +14,9 @@ function sortNames(names) {
 }
 
 function getExpectedNames() {
-  const bmeSection = appSource.match(/const bmeDirections = \[([\s\S]*?)\];\n\nconst msePeople =/s)?.[1] ?? "";
-  const mseSection = appSource.match(/const msePeople = \[([\s\S]*?)\];\n\nconst mseKnownDetails =/s)?.[1] ?? "";
-
-  const bme = new Set(
-    [...bmeSection.matchAll(/mentors:\s*\[([\s\S]*?)\]/g)]
-      .flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((item) => cleanName(item[1]))),
-  );
-  const mse = new Set([...mseSection.matchAll(/\["([^"]+)"/g)].map((match) => cleanName(match[1])));
+  const bme = new Set(bmeDirections.flatMap(({ mentors }) => mentors.map(cleanName)));
+  const mse = new Set(msePeople.map(([name]) => cleanName(name)));
+  if (!bme.size || !mse.size) throw new Error("Empty school roster");
   return { bme, mse };
 }
 

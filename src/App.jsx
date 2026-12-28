@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useCallback, memo } from "react";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -20,11 +20,38 @@ import {
   SlidersHorizontal,
   UserRound,
   Users,
+  Dices,
+  Sparkles,
+  Network,
+  Heart,
+  X,
   Share2
 } from "lucide-react";
-import { supabase } from "./lib/supabase";
+import { createMentorSearch } from "./lib/search.js";
+import { safeReadLocalJson, writeLocalJson } from "./lib/storage.js";
+import { recordVisit, visitSeries, weekDates } from "./lib/visits.js";
+
+const GithubIcon = ({ size = 24, className = "" }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.02c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.15c0 5.42 3.3 6.61 6.44 7A4.8 4.8 0 0 0 9 18v4"></path>
+  </svg>
+);
+import { bmeDirections, msePeople } from "./roster.js";
 import { supervisorDetails } from "./supervisorDetails";
 import { communityNotes } from "./communityNotes";
+const TopicGalaxy = lazy(() => import("./TopicGalaxy.jsx"));
+const MatchQuiz = lazy(() => import("./MatchQuiz.jsx"));
 
 const BME_SOURCE_URL = "https://bme.buaa.edu.cn/zhaopinHr.aspx?catID=9&curID=713&subcatID=40";
 const BME_TEACHERS_URL = "https://bme.buaa.edu.cn/teachers.aspx?catID=7";
@@ -46,170 +73,6 @@ const noteTypeOptions = [
   "其他线索",
 ];
 const relationOptions = ["在读/已毕业学生", "同组或同院同学", "公开信息整理", "其他知情来源"];
-
-const bmeDirections = [
-  {
-    code: "01",
-    group: "生物医学工程",
-    name: "生物力学",
-    mentors: [
-      "樊瑜波", "邓小燕", "宫赫", "孙联文", "牛海军", "郑诚功", "林嘉盈", "蒲放", "张明★", "田伟★", "柳松杨★", "邱贵兴★",
-      "丁立", "裴葆青", "易宗春", "孙艳", "李萍", "牛旭锋", "贾潇凌", "郑丽沙", "陈晓芳", "陈建安", "岳蜀华", "顾雪楠", "王丽婷★",
-      "贡向辉", "宋崴", "刘美丽", "孙安强", "赵峰", "王丽珍", "张弛", "刘肖", "黄艳", "汲婧", "乔惠婷", "姚杰", "刘笑宇",
-    ],
-  },
-  {
-    code: "02",
-    group: "生物医学工程",
-    name: "生物医学材料",
-    mentors: [
-      "樊瑜波", "李晓光", "郑诚功", "林嘉盈", "王春仁★", "李晓明", "李萍", "刘海峰", "牛旭锋", "周钢", "陈建安", "顾雪楠", "岳蜀华", "王江雪",
-    ],
-  },
-  {
-    code: "03",
-    group: "生物医学工程",
-    name: "细胞与组织工程",
-    mentors: [
-      "樊瑜波", "邓小燕", "李晓光", "孙联文", "郑诚功", "林嘉盈", "王春仁★", "李晓明", "易宗春", "宋怡玲", "孙艳", "刘海峰", "李萍",
-      "牛旭锋", "贾潇凌", "郑丽沙", "陈晓芳", "岳蜀华", "王丽珍", "顾雪楠", "贡向辉", "宋崴", "刘美丽", "孙安强", "刘肖", "黄艳", "汲婧",
-    ],
-  },
-  {
-    code: "04",
-    group: "生物医学工程",
-    name: "生物医学信息及仪器",
-    mentors: [
-      "俞梦孙★", "李德玉", "周前祥", "牛海军", "蒲放", "张冀聪", "高关心★", "王卫东★", "李淑宇", "刘涛", "岳蜀华", "许燕", "张政波★",
-      "胡大伟", "乔惠婷", "王豫", "刘文勇", "汪待发", "李艳", "王玲", "张弛", "万涛",
-    ],
-  },
-  {
-    code: "05",
-    group: "生物医学工程",
-    name: "人体行为工程与康复工程",
-    mentors: [
-      "樊瑜波", "李晓光", "周前祥", "牛海军", "郑诚功", "蒲放", "张冀聪", "张明★", "王兴伟★", "黄官升★", "谌玉红★", "王春慧★", "兰陟★", "张秀峰★",
-      "丁立", "裴葆青", "王豫", "刘文勇", "陶春静★", "王丽婷★", "柳忠起", "赵峰", "李艳", "韩龙柱", "姚杰",
-    ],
-  },
-  {
-    code: "06",
-    group: "生物医学工程",
-    name: "生物技术",
-    mentors: ["荣龙", "刘红", "李晓光", "易宗春", "宋怡玲", "孙艳", "桑晨", "谢倍珍", "余青霓★", "刘美丽", "郑丽沙", "贡向辉", "胡大伟", "付玉明"],
-  },
-  {
-    code: "07",
-    group: "生物医学工程",
-    name: "空间生命科学及生命保障技术",
-    mentors: ["荣龙", "刘红", "孙联文", "蒲放", "郭双生★", "易宗春", "桑晨", "丁立", "孙艳", "宋怡玲", "谢倍珍", "余青霓★", "李英斌★", "胡大伟", "付玉明"],
-  },
-  {
-    code: "08",
-    group: "生物医学工程",
-    name: "航空航天生物医学工程及人因工程",
-    mentors: ["樊瑜波", "荣龙", "孙联文", "周前祥", "牛海军", "蒲放", "张冀聪", "王兴伟★", "黄官升★", "王春慧★", "易宗春", "裴葆青", "丁立", "刘涛", "王丽珍", "柳忠起", "韩龙柱", "刘笑宇"],
-  },
-  {
-    code: "基础医学",
-    group: "基础医学",
-    name: "数字医学、病理学、生理学、药理学、医学细胞生物学等",
-    mentors: [
-      "樊瑜波", "李德玉", "郑诚功", "邓小燕", "李晓光", "李晓明", "邱贵兴★", "王辰★", "姚树坤★", "田伟★", "王建昌★", "柯杰★", "伍骥★", "张洪义★", "孟如松★",
-      "李淑宇", "刘海峰", "易宗春", "李萍", "孙艳", "贾潇凌", "郑丽沙", "许燕", "孙安强", "岳蜀华", "牛旭锋", "桑晨", "张政波★", "郭伟★",
-      "贡向辉", "王江雪", "刘肖", "张弛", "黄艳", "汲婧", "姚杰", "宋崴", "万涛",
-    ],
-  },
-  {
-    code: "特种医学",
-    group: "特种医学",
-    name: "航空与航天医学、运动医学、康复医学、空天生理学等",
-    mentors: [
-      "樊瑜波", "孙联文", "周前祥", "刘红", "牛海军", "蒲放", "王建昌★", "柯杰★", "伍骥★", "张洪义★", "孟如松★",
-      "裴葆青", "桑晨", "丁立", "谢倍珍", "王丽珍", "郭伟★", "柳忠起", "韩龙柱", "刘笑宇", "付玉明",
-    ],
-  },
-];
-
-const msePeople = [
-  ["安羽", "https://ygy.buaa.edu.cn/info/1156/3035.htm"],
-  ["蔡荣", "https://ygy.buaa.edu.cn/info/1156/3074.htm"],
-  ["曹芳芳", "https://ygy.buaa.edu.cn/info/1156/4358.htm"],
-  ["常凌乾", "https://ygy.buaa.edu.cn/info/1087/4350.htm"],
-  ["陈传宏", "https://ygy.buaa.edu.cn/info/1156/3081.htm"],
-  ["陈军歌", "https://ygy.buaa.edu.cn/info/1156/3073.htm"],
-  ["陈伟", "https://ygy.buaa.edu.cn/info/1156/3085.htm"],
-  ["陈行", "https://ygy.buaa.edu.cn/info/1156/3088.htm"],
-  ["陈珣", "https://ygy.buaa.edu.cn/info/1156/3403.htm"],
-  ["陈增胜", "https://ygy.buaa.edu.cn/info/1156/3040.htm"],
-  ["程健", "https://ygy.buaa.edu.cn/info/1156/2292.htm"],
-  ["丁希丽", "https://ygy.buaa.edu.cn/info/1156/3078.htm"],
-  ["董再再", "https://ygy.buaa.edu.cn/info/1156/3414.htm"],
-  ["樊瑜波", "https://ygy.buaa.edu.cn/info/1087/2592.htm"],
-  ["付博", "https://ygy.buaa.edu.cn/info/1156/3052.htm"],
-  ["高明", "https://ygy.buaa.edu.cn/info/1156/3043.htm"],
-  ["高元明", "https://ygy.buaa.edu.cn/info/1156/3076.htm"],
-  ["关鑫宇", "https://ygy.buaa.edu.cn/info/1156/3083.htm"],
-  ["郭江真", "https://ygy.buaa.edu.cn/info/1156/3087.htm"],
-  ["韩数", "https://ygy.buaa.edu.cn/info/1156/3077.htm"],
-  ["郝飞", "https://ygy.buaa.edu.cn/info/1156/3822.htm"],
-  ["贺子龙", "https://ygy.buaa.edu.cn/info/1156/3054.htm"],
-  ["洪维礼", "https://ygy.buaa.edu.cn/info/1156/3094.htm"],
-  ["胡贵平", "https://ygy.buaa.edu.cn/info/1156/3044.htm"],
-  ["胡靓", "https://ygy.buaa.edu.cn/info/1156/1552.htm"],
-  ["胡中韬", "https://ygy.buaa.edu.cn/info/1156/4214.htm"],
-  ["蒋景英", "https://ygy.buaa.edu.cn/info/1156/3036.htm"],
-  ["李安然", "https://ygy.buaa.edu.cn/info/1156/2902.htm"],
-  ["李呈", "https://ygy.buaa.edu.cn/info/1156/3079.htm"],
-  ["李春燕", "https://ygy.buaa.edu.cn/info/1156/2383.htm"],
-  ["李建超", "https://ygy.buaa.edu.cn/info/1156/3098.htm"],
-  ["李介博", "https://ygy.buaa.edu.cn/info/1156/3092.htm"],
-  ["李阳", "https://ygy.buaa.edu.cn/info/1087/4444.htm"],
-  ["李长剑", "https://ygy.buaa.edu.cn/info/1156/3452.htm"],
-  ["林绪波", "https://ygy.buaa.edu.cn/info/1156/1532.htm"],
-  ["刘超", "https://ygy.buaa.edu.cn/info/1156/3084.htm"],
-  ["刘慧", "https://ygy.buaa.edu.cn/info/1156/3095.htm"],
-  ["刘建刚", "https://ygy.buaa.edu.cn/info/1156/3100.htm"],
-  ["刘婍", "https://ygy.buaa.edu.cn/info/1156/3422.htm"],
-  ["刘晓冬", "https://ygy.buaa.edu.cn/info/1156/1531.htm"],
-  ["刘卓", "https://ygy.buaa.edu.cn/info/1156/3423.htm"],
-  ["刘子钰", "https://ygy.buaa.edu.cn/info/1156/3047.htm"],
-  ["马青川", "https://ygy.buaa.edu.cn/info/1156/3406.htm"],
-  ["牟玮", "https://ygy.buaa.edu.cn/info/1156/3424.htm"],
-  ["任韦燕", "https://ygy.buaa.edu.cn/info/1156/3453.htm"],
-  ["石波璟", "https://ygy.buaa.edu.cn/info/1156/3086.htm"],
-  ["史微", "https://ygy.buaa.edu.cn/info/1156/2912.htm"],
-  ["孙旭阳", "https://ygy.buaa.edu.cn/info/1156/3049.htm"],
-  ["田捷", "https://ygy.buaa.edu.cn/info/1087/4352.htm"],
-  ["唐振超", "https://ygy.buaa.edu.cn/info/1156/3429.htm"],
-  ["陶春静", "https://ygy.buaa.edu.cn/info/1156/3072.htm"],
-  ["王超", "https://ygy.buaa.edu.cn/info/1156/3039.htm"],
-  ["王迪", "https://ygy.buaa.edu.cn/info/1156/3075.htm"],
-  ["王柯皓", "https://ygy.buaa.edu.cn/info/1156/3089.htm"],
-  ["王硕", "https://ygy.buaa.edu.cn/info/1156/3232.htm"],
-  ["王晓飞", "https://ygy.buaa.edu.cn/info/1156/3099.htm"],
-  ["王雪林", "https://ygy.buaa.edu.cn/info/1156/3046.htm"],
-  ["王杨", "https://ygy.buaa.edu.cn/info/1156/4013.htm"],
-  ["杨超娟", "https://ygy.buaa.edu.cn/info/1156/3454.htm"],
-  ["杨宏韬", "https://ygy.buaa.edu.cn/info/1156/3080.htm"],
-  ["杨昀", "https://shi.buaa.edu.cn/yangyun731/zh_CN/index.htm"],
-  ["姚艳", "https://ygy.buaa.edu.cn/info/1156/3425.htm"],
-  ["叶盛", "https://ygy.buaa.edu.cn/info/1156/3051.htm"],
-  ["尹朋", "https://ygy.buaa.edu.cn/info/1156/3426.htm"],
-  ["于健", "https://ygy.buaa.edu.cn/info/1156/3096.htm"],
-  ["余春红", "https://ygy.buaa.edu.cn/info/1156/3050.htm"],
-  ["张大可", "https://ygy.buaa.edu.cn/info/1156/3038.htm"],
-  ["张慧", "https://ygy.buaa.edu.cn/info/1156/3033.htm"],
-  ["张靖", "https://ygy.buaa.edu.cn/info/1156/3101.htm"],
-  ["张永彪", "https://ygy.buaa.edu.cn/info/1156/3053.htm"],
-  ["张泽宇", "https://ygy.buaa.edu.cn/info/1156/4442.htm"],
-  ["赵心彬", "https://ygy.buaa.edu.cn/info/1156/3428.htm"],
-  ["赵雁雨", "https://ygy.buaa.edu.cn/info/1156/3405.htm"],
-  ["郑钰山", "https://ygy.buaa.edu.cn/info/1156/3413.htm"],
-  ["钟江宏", "https://ygy.buaa.edu.cn/info/1156/3034.htm"],
-  ["周炳", "https://ygy.buaa.edu.cn/info/1156/3041.htm"],
-];
 
 const mseKnownDetails = {
   常凌乾: {
@@ -617,6 +480,7 @@ function buildMseSupervisors() {
 }
 
 const supervisors = [...buildBmeSupervisors(), ...buildMseSupervisors()];
+const searchMentors = createMentorSearch(supervisors);
 const schools = ["全部", ...Array.from(new Set(supervisors.map((item) => item.school)))];
 const categories = [
   "全部",
@@ -773,36 +637,18 @@ function getPendingKey(item) {
   return `${item.schoolKey}:${item.name}`;
 }
 
-function safeReadLocalJson(key, fallback) {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null");
-    return parsed ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeLocalJson(key, value) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(key, JSON.stringify(value));
-}
-
 function safeReadPendingSubmissions() {
   const parsed = safeReadLocalJson("buaa-pending-community-notes", []);
-  return Array.isArray(parsed) ? parsed : [];
-}
-
-function writePendingSubmissions(items) {
-  writeLocalJson("buaa-pending-community-notes", items);
+  return Array.isArray(parsed) ? parsed.filter(entry => entry && typeof entry === "object") : [];
 }
 
 async function copyText(value) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+  try {
     await navigator.clipboard.writeText(value);
     return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
 function getPrimaryDirection(item) {
@@ -1130,7 +976,7 @@ function CommunityNotesPanel({ item, pendingCount, onSubmitNote }) {
   function handleSubmit(event) {
     event.preventDefault();
     if (!canSubmit) return;
-    onSubmitNote(item, form);
+    if (!onSubmitNote(item, form)) return;
     setForm({
       type: noteTypeOptions[0],
       relation: relationOptions[0],
@@ -1273,7 +1119,7 @@ function PendingReviewPanel({ pendingSubmissions, onClearPending }) {
   );
 }
 
-function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote }) {
+const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote }) {
   const directions = getDirectionItems(item);
   const evidence = getEvidenceSummary(item);
   const progress = `${(evidence.count / evidence.total) * 100}%`;
@@ -1283,7 +1129,7 @@ function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote }
 
   return (
     <article className="supervisor-card">
-      <button type="button" className="supervisor-card__summary" onClick={onToggle} aria-expanded={expanded}>
+      <button type="button" className="supervisor-card__summary" onClick={() => onToggle(item.id)} aria-expanded={expanded}>
         <div className="supervisor-card__identity">
           <div className="avatar" aria-hidden="true">{item.name.slice(0, 1)}</div>
           <div className="supervisor-card__main">
@@ -1441,9 +1287,9 @@ function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote }
       )}
     </article>
   );
-}
+});
 
-function DirectionCard({ area }) {
+function DirectionCard({ area, style, onOpenMentor }) {
   const parsedMentors = area.mentors.map(parseMentor);
   const partTimeCount = parsedMentors.filter((mentor) => mentor.partTime).length;
   const badges = area.badges ?? [
@@ -1452,7 +1298,7 @@ function DirectionCard({ area }) {
   ];
 
   return (
-    <article className="direction-card">
+    <article className="direction-card" style={style}>
       <div className="direction-card__header">
         <div>
           <span>{area.group}</span>
@@ -1469,9 +1315,9 @@ function DirectionCard({ area }) {
       {area.description && <p className="direction-card__note">{area.description}</p>}
       <div className="mentor-cloud">
         {parsedMentors.map(({ name, partTime }) => (
-          <span key={`${area.code}-${name}`} className={partTime ? "mentor-pill mentor-pill--part-time" : "mentor-pill"}>
+          <button type="button" key={`${area.code}-${name}`} className={partTime ? "mentor-pill mentor-pill--part-time" : "mentor-pill"} onClick={() => onOpenMentor && onOpenMentor(name)}>
             {name}{partTime ? " · 兼职" : ""}
-          </span>
+          </button>
         ))}
       </div>
     </article>
@@ -1724,6 +1570,7 @@ function MentorLabSection({
               <button
                 type="button"
                 className={profile.requireEmail ? "toggle-button toggle-button--active" : "toggle-button"}
+                aria-pressed={profile.requireEmail}
                 onClick={() => onUpdateProfile("requireEmail", !profile.requireEmail)}
               >
                 只看有公开邮箱
@@ -1731,6 +1578,7 @@ function MentorLabSection({
               <button
                 type="button"
                 className={profile.preferAdmissions ? "toggle-button toggle-button--active" : "toggle-button"}
+                aria-pressed={profile.preferAdmissions}
                 onClick={() => onUpdateProfile("preferAdmissions", !profile.preferAdmissions)}
               >
                 优先有招生线索
@@ -1738,6 +1586,7 @@ function MentorLabSection({
               <button
                 type="button"
                 className={profile.preferEvidence ? "toggle-button toggle-button--active" : "toggle-button"}
+                aria-pressed={profile.preferEvidence}
                 onClick={() => onUpdateProfile("preferEvidence", !profile.preferEvidence)}
               >
                 优先资料完整
@@ -1769,6 +1618,7 @@ function MentorLabSection({
                 key={entry.topic}
                 type="button"
                 className={selectedTopicSet.has(entry.topic) ? "topic-heat topic-heat--active" : "topic-heat"}
+                aria-pressed={selectedTopicSet.has(entry.topic)}
                 style={{ "--heat-strength": `${Math.min(0.9, 0.28 + entry.total / 28)}` }}
                 onClick={() => onToggleTopic(entry.topic)}
               >
@@ -1938,49 +1788,192 @@ function MentorLabSection({
   );
 }
 
-export default function App() {
-  // Silent visitor tracking
-  useEffect(() => {
-    const recordVisit = async () => {
-      try {
-        const today = new Date().toISOString().split('T')[0];
-        await supabase.rpc('increment_visit', { visit_date_param: today });
-      } catch (e) {
-        console.error("Failed to record visit", e);
-      }
-    };
-    // use a ref to prevent double execution in React StrictMode
-    if (!window.__visitRecorded) {
-      window.__visitRecorded = true;
-      recordVisit();
-    }
+const FeedbackSection = memo(() => {
+  const containerRef = useCallback((elem) => {
+    if (!elem) return;
+    // Check if the script is already appended to prevent duplicate iframes in React StrictMode
+    if (elem.childNodes.length > 0) return;
+
+    const script = document.createElement("script");
+    script.src = "https://utteranc.es/client.js";
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    script.setAttribute("repo", "donaldjoker2025-arch/my-buaa-app");
+    script.setAttribute("issue-term", "pathname");
+    script.setAttribute("label", "内测意见");
+    script.setAttribute("theme", "github-light");
+
+    elem.appendChild(script);
   }, []);
+
+  return (
+    <div className="content-section" style={{ animation: "fadeInUp 0.4s var(--transition-smooth) both" }}>
+      <div className="notice" style={{ marginBottom: 20 }}>
+        <MessageSquare size={20} />
+        <div>
+          <strong style={{ fontSize: "16px" }}>内测意见与反馈区</strong>
+          <p style={{ margin: "6px 0 0", fontSize: "14px", lineHeight: 1.6, color: "var(--text-muted)" }}>
+            所有的建议、Bug 反馈、导师信息的订正、或者是单纯的夸奖，都可以发在这里！提的意见<strong>所有人可见</strong>。<br/>
+            （初次使用请点击下方授权 GitHub 登录，评论将自动以 Issue 形式记录在开源仓库中）
+          </p>
+          <div style={{ marginTop: 12 }}>
+            <a
+              href="https://github.com/donaldjoker2025-arch/my-buaa-app/issues/new?labels=%E5%86%85%E6%B5%8B%E6%84%8F%E8%A7%81&title=%5B%E5%86%85%E6%B5%8B%E5%8F%8D%E9%A6%88%5D+"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="chip chip--blue"
+              style={{ textDecoration: "none", fontSize: "13px", padding: "6px 14px" }}
+            >
+              <ExternalLink size={14} />
+              如果下方未加载，也可以点我直接前往 GitHub 提意见
+            </a>
+          </div>
+        </div>
+      </div>
+      <div className="filter-panel" style={{ minHeight: "400px", padding: "10px", display: "flex", flexDirection: "column" }}>
+        <div ref={containerRef} style={{ flex: 1, width: "100%" }} />
+      </div>
+    </div>
+  );
+});
+
+async function loadVisitClient() {
+  const { supabase } = await import("./lib/supabase.js");
+  const week = weekDates();
+  await recordVisit(supabase, week[6].date);
+  return { supabase, week };
+}
+
+function WeeklyVisitsChart() {
+  const [series, setSeries] = useState(null);
+  useEffect(() => {
+    let active = true;
+    async function read() {
+      try {
+        const { supabase, week } = await loadVisitClient();
+        const { data, error } = await supabase.from("page_visits")
+          .select("visit_date, visits").gte("visit_date", week[0].date).lte("visit_date", week[6].date)
+          .abortSignal(AbortSignal.timeout(6000));
+        if (error) throw error;
+        if (active) setSeries(visitSeries(week, data));
+      } catch {
+        if (active) setSeries([]);
+      }
+    }
+    read();
+    return () => { active = false; };
+  }, []);
+  if (!series) return <p role="status">正在读取访问量…</p>;
+  if (!series.length) return <p role="status">访问量暂不可用，重新展开可重试。</p>;
+  const peak = Math.max(1, ...series.map(item => item.visits));
+  return (
+    <figure className="visit-chart">
+      <figcaption>近七日访问量（北京时间）</figcaption>
+      <ol>{series.map(({ day, visits }) => <li key={day}>
+        <strong>{visits}</strong>
+        <span style={{ height: 56 * visits / peak }} />
+        {day}
+      </li>)}</ol>
+    </figure>
+  );
+}
+
+function PaymentCode({ name, file }) {
+  const [failed, setFailed] = useState(false);
+  return <div className="qr-card">
+    <div className="qr-img-wrapper">
+      {failed ? <p>二维码加载失败</p> : <img src={import.meta.env.BASE_URL + file} alt={name} onError={() => setFailed(true)} />}
+    </div>
+    <span className="qr-label">{name}</span>
+  </div>;
+}
+
+function SponsorModal({ onClose }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog ref={ref} className="sponsor-modal-content" aria-labelledby="sponsor-title" onCancel={onClose}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div>
+        <button className="modal-close" onClick={onClose} aria-label="关闭">
+          <X size={20} />
+        </button>
+        <div className="sponsor-modal-header">
+          <div className="sponsor-icon-wrapper">
+            <Heart size={28} className="heart-icon-large" />
+          </div>
+          <h2 id="sponsor-title">感谢你的支持！</h2>
+          <p>如果你觉得这个开源项目对你择导有帮助，可以请我喝杯咖啡☕️，这会是我持续维护更新的最大动力！</p>
+        </div>
+
+        <div className="qr-codes-container">
+          <PaymentCode name="微信支付" file="wechat-pay.jpg?v=2" />
+          <PaymentCode name="支付宝" file="ali-pay.jpg?v=2" />
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+export default function App() {
+  const [overviewOpen, setOverviewOpen] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [shareMessage, setShareMessage] = useState("");
   const [schoolFilter, setSchoolFilter] = useState("全部");
   const [catFilter, setCatFilter] = useState("全部");
   const [searchQ, setSearchQ] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [activeTab, setActiveTab] = useState("database");
+  const [isSponsorModalOpen, setIsSponsorModalOpen] = useState(false);
   const [pendingSubmissions, setPendingSubmissions] = useState(() => safeReadPendingSubmissions());
   const [mentorLabProfile, setMentorLabProfile] = useState(() => safeReadMentorLabProfile());
-  const [mentorCompareList, setMentorCompareList] = useState(() => safeReadMentorLabIds(MENTOR_LAB_COMPARE_KEY));
+  const [mentorCompareList, setMentorCompareList] = useState(() => safeReadMentorLabIds(MENTOR_LAB_COMPARE_KEY).slice(0, 4));
   const [mentorShortlist, setMentorShortlist] = useState(() => safeReadMentorLabIds(MENTOR_LAB_SHORTLIST_KEY));
   const [compareDiffOnly, setCompareDiffOnly] = useState(false);
   const [mentorLabView, setMentorLabView] = useState("all");
   const [mentorLabMessage, setMentorLabMessage] = useState("");
 
-  useEffect(() => {
-    writeLocalJson(MENTOR_LAB_PROFILE_KEY, mentorLabProfile);
-  }, [mentorLabProfile]);
+  const tabsRef = useRef(null);
+  const openedMentor = useRef(null);
+  const pendingCounts = useMemo(() => {
+    const counts = new Map();
+    for (const note of pendingSubmissions) {
+      const key = note.schoolKey + ":" + note.teacherName;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [pendingSubmissions]);
 
   useEffect(() => {
-    writeLocalJson(MENTOR_LAB_COMPARE_KEY, mentorCompareList);
-  }, [mentorCompareList]);
+    // Keep optional analytics off the initial rendering path.
+    const timer = setTimeout(() => loadVisitClient().catch(() => {}), 1200);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
-    writeLocalJson(MENTOR_LAB_SHORTLIST_KEY, mentorShortlist);
-  }, [mentorShortlist]);
+    const tabs = tabsRef.current;
+    const active = tabs.querySelector(".tab--active");
+    if (active) tabs.scrollLeft = active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
+    if (tabs.getBoundingClientRect().top <= 0 && window.scrollY > tabs.offsetHeight) {
+      document.querySelector(".content-section")?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [activeTab]);
 
-  function handleSubmitNote(item, form) {
+  useEffect(() => {
+    if (!openedMentor.current || activeTab !== "database") return;
+    const target = document.querySelector('.supervisor-card__summary[aria-expanded="true"]');
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "start", behavior: "instant" });
+      openedMentor.current = null;
+    }
+  }, [activeTab, expanded]);
+
+  const handleSubmitNote = useCallback((item, form) => {
     const submission = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       status: "pending",
@@ -1995,65 +1988,91 @@ export default function App() {
       contactForReview: form.contact.trim(),
       submittedAt: new Date().toISOString(),
     };
-    setPendingSubmissions((current) => {
-      const next = [submission, ...current];
-      writePendingSubmissions(next);
-      return next;
-    });
-  }
+    const next = [submission, ...pendingSubmissions];
+    if (!writeLocalJson("buaa-pending-community-notes", next)) {
+      setSaveError("保存失败，请检查浏览器存储权限与可用空间。输入内容仍在表单中。");
+      return false;
+    }
+    setSaveError("");
+    setPendingSubmissions(next);
+    return true;
+  }, [pendingSubmissions]);
 
   function handleClearPending() {
+    if (!window.confirm("确定清空此浏览器中的待审补充？清空后无法恢复。")) return;
+    if (!writeLocalJson("buaa-pending-community-notes", [])) {
+      setSaveError("无法清空本机待审记录，请检查浏览器存储权限。");
+      return;
+    }
+    setSaveError("");
     setPendingSubmissions([]);
-    writePendingSubmissions([]);
+  }
+
+  function saveLab(key, value, setter) {
+    setter(value);
+    setSaveError(writeLocalJson(key, value) ? "" : "浏览器存储不可用，本次更改仅在本页有效。");
   }
 
   function handleMentorLabProfileChange(field, value) {
-    setMentorLabProfile((current) => normalizeMentorLabProfile({ ...current, [field]: value }));
+    const next = normalizeMentorLabProfile({ ...mentorLabProfile, [field]: value });
+    saveLab(MENTOR_LAB_PROFILE_KEY, next, setMentorLabProfile);
   }
 
   function handleToggleMentorTopic(topic) {
+    const { topics } = mentorLabProfile;
+    if (!topics.includes(topic) && topics.length >= 5) {
+      setMentorLabMessage("最多选择 5 个兴趣标签，请先取消一个。");
+      return;
+    }
     setMentorLabMessage("");
-    setMentorLabProfile((current) => {
-      if (current.topics.includes(topic)) {
-        return { ...current, topics: current.topics.filter((item) => item !== topic) };
-      }
-      if (current.topics.length >= 5) {
-        setMentorLabMessage("兴趣画像建议最多保留 5 个标签，先删掉一个再继续添加会更清晰。");
-        return current;
-      }
-      return { ...current, topics: [...current.topics, topic] };
-    });
+    handleMentorLabProfileChange("topics", topics.includes(topic) ? topics.filter(t => t !== topic) : [...topics, topic]);
   }
 
   function handleResetMentorLabProfile() {
     setMentorLabMessage("");
-    setMentorLabProfile(mentorLabDefaultProfile);
+    saveLab(MENTOR_LAB_PROFILE_KEY, mentorLabDefaultProfile, setMentorLabProfile);
   }
 
-  function handleToggleCompare(mentorId) {
+  function handleToggleCompare(id) {
+    if (!mentorCompareList.includes(id) && mentorCompareList.length >= 4) {
+      setMentorLabMessage("最多对比 4 位导师，请先移出一位。");
+      return;
+    }
     setMentorLabMessage("");
-    setMentorCompareList((current) => {
-      if (current.includes(mentorId)) {
-        return current.filter((id) => id !== mentorId);
-      }
-      if (current.length >= 4) {
-        setMentorLabMessage("对比台最多同时保留 4 位导师，先移出一位再继续添加。");
-        return current;
-      }
-      return [...current, mentorId];
-    });
+    const next = mentorCompareList.includes(id) ? mentorCompareList.filter(key => key !== id) : [...mentorCompareList, id];
+    saveLab(MENTOR_LAB_COMPARE_KEY, next, setMentorCompareList);
   }
 
-  function handleToggleShortlist(mentorId) {
-    setMentorShortlist((current) => (current.includes(mentorId) ? current.filter((id) => id !== mentorId) : [...current, mentorId]));
+  function handleToggleShortlist(id) {
+    const next = mentorShortlist.includes(id) ? mentorShortlist.filter(key => key !== id) : [...mentorShortlist, id];
+    saveLab(MENTOR_LAB_SHORTLIST_KEY, next, setMentorShortlist);
   }
 
   function handleOpenMentorFromLab(item) {
+    openedMentor.current = item.id;
     setActiveTab("database");
     setSchoolFilter(item.school);
     setCatFilter("全部");
     setSearchQ(item.name);
     setExpanded(item.id);
+  }
+
+  function handleOpenMentorByName(name, schoolKey) {
+    const item = supervisors.find(m => m.name === name && m.schoolKey === schoolKey);
+    if (item) {
+      handleOpenMentorFromLab(item);
+    }
+  }
+
+  const handleToggleExpand = useCallback((id) => {
+    setExpanded((current) => current === id ? null : id);
+  }, []);
+
+  function resetFilters() {
+    setSearchQ("");
+    setCatFilter("全部");
+    setSchoolFilter("全部");
+    setExpanded(null);
   }
 
   const stats = useMemo(() => {
@@ -2069,41 +2088,17 @@ export default function App() {
     ];
   }, []);
 
-  const filtered = useMemo(() => {
-    const query = searchQ.trim().toLowerCase();
-    return supervisors
-      .filter((item) => schoolFilter === "全部" || item.school === schoolFilter)
-      .filter((item) => catFilter === "全部" || item.categories.includes(catFilter))
-      .filter((item) => {
-        if (!query) return true;
-        const haystack = [
-          item.name,
-          item.school,
-          item.title,
-          ...(item.topicTags ?? []),
-          ...item.directions,
-          ...item.groups,
-          ...item.categories,
-          ...item.tags,
-          item.researchSummary ?? "",
-          item.profileUrl ?? "",
-          item.officialUrl ?? "",
-          item.teacherHomeUrl ?? "",
-          item.email ?? "",
-          ...(item.admissions ?? []).map((entry) => entry.label),
-        ].join(" ").toLowerCase();
-        return haystack.includes(query);
-      })
-      .sort((a, b) => a.school.localeCompare(b.school, "zh-Hans-CN") || a.name.localeCompare(b.name, "zh-Hans-CN"));
-  }, [catFilter, schoolFilter, searchQ]);
+  const filtered = useMemo(() => searchMentors(searchQ, schoolFilter, catFilter), [catFilter, schoolFilter, searchQ]);
+  const hasFilters = Boolean(searchQ || catFilter !== "全部" || schoolFilter !== "全部");
 
   const mentorLabResults = useMemo(() => {
+    if (activeTab !== "mentor-lab") return [];
     return supervisors
       .filter((item) => mentorLabProfile.school === "不限学院" || item.school === mentorLabProfile.school)
       .filter((item) => !mentorLabProfile.requireEmail || Boolean(item.email))
       .map((item) => buildMentorLabEntry(item, mentorLabProfile))
       .sort((a, b) => compareMentorLabEntries(a, b, mentorLabProfile));
-  }, [mentorLabProfile]);
+  }, [activeTab, mentorLabProfile]);
 
   const mentorLabVisibleResults = useMemo(() => {
     if (mentorLabView === "priority") {
@@ -2163,64 +2158,46 @@ export default function App() {
 
   const tabs = [
     { id: "database", label: "导师索引", icon: Search },
+    { id: "topic-galaxy", label: "星云图谱", icon: Network },
+    { id: "match-quiz", label: "匹配测试", icon: Sparkles },
+    { id: "feedback", label: "内测意见", icon: MessageSquare },
     { id: "mentor-lab", label: "择导实验室", icon: BarChart3 },
     { id: "directions", label: "培养方向", icon: GraduationCap },
     { id: "sources", label: "来源与建议", icon: LinkIcon },
   ];
 
+  const handleShare = async () => {
+    const url = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: document.title, url });
+        return;
+      } catch (error) {
+        if (error.name === "AbortError") return;
+      }
+    }
+    setShareMessage(await copyText(url) ? "已复制页面链接" : "无法自动复制，请复制地址栏中的链接。");
+  };
+
   return (
     <main className="app-shell">
-      <section className="hero-panel">
-        <div className="hero-copy">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span className="eyebrow">BUAA Biomedical Mentor Index</span>
-            <button 
-              onClick={() => {
-                const shareData = {
-                  title: '北航生医工导师检索与匹配系统',
-                  text: '发现一个神仙开源项目！北航生医工/医工交叉“择导”利器，支持关键词筛选，快来看看！',
-                  url: window.location.href
-                };
-                if (navigator.share) {
-                  navigator.share(shareData).catch(console.error);
-                } else {
-                  navigator.clipboard.writeText(`${shareData.text} ${shareData.url}`);
-                  alert("网址及安利文案已复制到剪贴板，快去分享给朋友吧！");
-                }
-              }}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                padding: '4px 12px', borderRadius: '99px', border: '1px solid #4f6ef7',
-                background: '#eef2ff', color: '#4f6ef7', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer'
-              }}
-            >
-              <Share2 size={14} />
-              <span>一键分享</span>
-            </button>
-          </div>
-          <h1>北航生医工/医工两院导师信息索引</h1>
-          <p>
-            面向考研和保研择导的公开信息工作台。保留官网可核验来源，补充方向覆盖、联系入口、资料线索和联系前核验清单，帮助先缩小范围，再去官网确认细节。
-          </p>
+      <header className="index-header">
+        <div>
+          <h1>北航生医工与医工导师索引</h1>
+          <p>汇集两院公开资料，招生资格以学院当年通知为准。</p>
         </div>
-        <div className="hero-visual" aria-label="公开导师信息概览">
-          <div className="hero-visual__top">
-            <BarChart3 aria-hidden="true" />
-            <span>公开来源记录</span>
+        <div className="header-tools">
+          <div className="inline-actions">
+            <button type="button" onClick={handleShare}><Share2 />分享</button>
+            <button type="button" onClick={() => setIsSponsorModalOpen(true)}><Heart />赞助</button>
+            <a href="https://github.com/donaldjoker2025-arch/my-buaa-app" target="_blank" rel="noopener noreferrer"><GithubIcon size={16} />GitHub</a>
           </div>
-          <strong>{supervisors.length}</strong>
-          <p>两院导师信息</p>
-          <div className="hero-bars" aria-hidden="true">
-            <span style={{ height: "72%" }} />
-            <span style={{ height: "48%" }} />
-            <span style={{ height: "84%" }} />
-            <span style={{ height: "58%" }} />
-            <span style={{ height: "68%" }} />
-          </div>
+          {shareMessage && <span role="status">{shareMessage}</span>}
         </div>
-      </section>
-
-      <section className="stat-grid" aria-label="数据概览">
+      </header>
+      <details className="index-overview" onToggle={event => setOverviewOpen(event.currentTarget.open)}>
+        <summary>{supervisors.length} 条师资记录 · {categories.length - 1} 个方向标签 · 数据与来源</summary>
+        <section className="stat-grid" aria-label="数据概览">
         {stats.map(({ label, value, icon: Icon }) => (
           <div className="stat-card" key={label}>
             <Icon aria-hidden="true" />
@@ -2230,14 +2207,18 @@ export default function App() {
             </div>
           </div>
         ))}
-      </section>
+        </section>
+        <SourceNotice />
+        {overviewOpen && <WeeklyVisitsChart />}
+      </details>
 
-      <nav className="tabs" aria-label="页面导航">
+      <nav className="tabs" aria-label="页面导航" ref={tabsRef}>
         {tabs.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             type="button"
             className={activeTab === id ? "tab tab--active" : "tab"}
+            aria-current={activeTab === id ? "page" : undefined}
             onClick={() => setActiveTab(id)}
           >
             <Icon aria-hidden="true" />
@@ -2246,17 +2227,23 @@ export default function App() {
         ))}
       </nav>
 
+      {saveError && <div role="alert" className="save-error">{saveError}</div>}
+      <Suspense fallback={<p role="status">正在加载…</p>}>
       {activeTab === "database" && (
         <section className="content-section">
-          <SourceNotice />
-
           <div className="filter-panel">
             <div className="filter-panel__heading">
               <div>
                 <Filter aria-hidden="true" />
-                <span>快速筛选</span>
+                <span role="status">找到 {filtered.length} 条记录</span>
               </div>
-              <p>当前筛选结果：{filtered.length} 条</p>
+              <div className="inline-actions">
+                {hasFilters && <button type="button" className="link-button" onClick={resetFilters}>清空筛选</button>}
+                <button type="button" className="link-button" disabled={!filtered.length}
+                  onClick={() => handleOpenMentorFromLab(filtered[Math.floor(Math.random() * filtered.length)])}>
+                  <Dices size={18} /> 随机看一位
+                </button>
+              </div>
             </div>
             <div className="filter-grid">
               <label className="field field--search">
@@ -2264,7 +2251,7 @@ export default function App() {
                 <div className="input-with-icon">
                   <Search aria-hidden="true" />
                   <input
-                    placeholder="搜索姓名、学院、规范方向词、邮箱或关键词"
+                    type="search" placeholder="姓名、方向或邮箱，空格组合搜索"
                     value={searchQ}
                     onChange={(event) => setSearchQ(event.target.value)}
                   />
@@ -2285,14 +2272,19 @@ export default function App() {
             </div>
           </div>
 
+          {!filtered.length && <div className="mentor-lab-empty">
+            <h3>没有符合条件的导师</h3>
+            <p>试试更短的关键词，或清空学院和方向限制。</p>
+            <button className="link-button" type="button" onClick={resetFilters}>查看全部导师</button>
+          </div>}
           <div className="supervisor-list">
             {filtered.map((item) => (
               <SupervisorCard
                 key={item.id}
                 item={item}
                 expanded={expanded === item.id}
-                onToggle={() => setExpanded(expanded === item.id ? null : item.id)}
-                pendingCount={pendingSubmissions.filter((entry) => getPendingKey(item) === `${entry.schoolKey}:${entry.teacherName}`).length}
+                onToggle={handleToggleExpand}
+                pendingCount={pendingCounts.get(getPendingKey(item)) ?? 0}
                 onSubmitNote={handleSubmitNote}
               />
             ))}
@@ -2338,7 +2330,7 @@ export default function App() {
               <Chip tone="green">官方培养方向</Chip>
             </div>
             <div className="direction-grid">
-              {bmeDirections.map((area) => <DirectionCard key={`${area.group}-${area.code}`} area={area} />)}
+              {bmeDirections.map((area, index) => <DirectionCard key={`${area.group}-${area.code}`} area={area} style={{ animationDelay: `${index * 0.06}s` }} onOpenMentor={name => handleOpenMentorByName(name, "bme")} />)}
             </div>
           </div>
 
@@ -2355,10 +2347,22 @@ export default function App() {
               </div>
             </div>
             <div className="direction-grid">
-              {mseDirectionAreas.map((area) => <DirectionCard key={`${area.group}-${area.code}`} area={area} />)}
+              {mseDirectionAreas.map((area, index) => <DirectionCard key={`${area.group}-${area.code}`} area={area} style={{ animationDelay: `${index * 0.06}s` }} onOpenMentor={name => handleOpenMentorByName(name, "mse")} />)}
             </div>
           </div>
         </section>
+      )}
+
+      {activeTab === "topic-galaxy" && (
+        <TopicGalaxy supervisors={supervisors} onOpenMentor={handleOpenMentorFromLab} />
+      )}
+
+      {activeTab === "match-quiz" && (
+        <MatchQuiz supervisors={supervisors} onOpenMentor={handleOpenMentorFromLab} />
+      )}
+
+      {activeTab === "feedback" && (
+        <FeedbackSection />
       )}
 
       {activeTab === "sources" && (
@@ -2370,8 +2374,8 @@ export default function App() {
           <PendingReviewPanel pendingSubmissions={pendingSubmissions} onClearPending={handleClearPending} />
 
           <div className="source-grid">
-            {sourceCards.map((source) => (
-              <a key={source.url} className="source-card" href={source.url} target="_blank" rel="noreferrer">
+            {sourceCards.map((source, index) => (
+              <a key={source.url} className="source-card" href={source.url} target="_blank" rel="noreferrer" style={{ animationDelay: `${index * 0.05}s` }}>
                 <div>
                   <LinkIcon aria-hidden="true" />
                   <h3>{source.title}</h3>
@@ -2415,6 +2419,8 @@ export default function App() {
           </div>
         </section>
       )}
+      </Suspense>
+      {isSponsorModalOpen && <SponsorModal onClose={() => setIsSponsorModalOpen(false)} />}
     </main>
   );
 }

@@ -1,13 +1,14 @@
 {
   "name": "my-buaa-app",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "generate:details": "node scripts/generate-supervisor-details.mjs",
     "audit:directions": "node scripts/audit-supervisor-directions.mjs",
+    "test": "node --test tests/*.test.js",
     "lint": "eslint .",
     "preview": "vite preview",
     "deploy": "npm run deploy:stable",

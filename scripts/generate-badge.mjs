@@ -1,3 +1,4 @@
+import { weekDates, visitSeries } from "../src/lib/visits.js";
 import fs from 'fs';
 import { createClient } from '@supabase/supabase-js';
 
@@ -7,21 +8,10 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 async function generateBadge() {
   try {
-    const today = new Date();
-    const daysOfWeek = ["日", "一", "二", "三", "四", "五", "六"];
-    const past7Days = [];
-    const labels = [];
-    
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
-      past7Days.push(dateStr);
-      labels.push(daysOfWeek[d.getDay()]);
-    }
-
-    const startStr = past7Days[0];
-    const endStr = past7Days[6];
+    const week = weekDates();
+    const labels = week.map(day => day.label);
+    const startStr = week[0].date;
+    const endStr = week[6].date;
 
     const { data: dbData, error } = await supabase
       .from('page_visits')
@@ -35,14 +25,7 @@ async function generateBadge() {
       process.exit(1);
     }
 
-    const visitsByDate = {};
-    if (dbData) {
-      dbData.forEach(row => {
-        visitsByDate[row.visit_date] = row.visits;
-      });
-    }
-
-    const dataPoints = past7Days.map(dateStr => visitsByDate[dateStr] || 0);
+    const dataPoints = visitSeries(week, dbData).map(day => day.visits);
     const maxV = Math.max(1, ...dataPoints);
 
     // SVG dimensions
@@ -77,10 +60,10 @@ async function generateBadge() {
 
   <!-- Background and Hand-drawn Border -->
   <path d="${borderPath}" fill="#ffffff" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-  
+
   <!-- Title -->
   <text x="${padding}" y="25" font-family="-apple-system, sans-serif" font-size="14" fill="#151c25" font-weight="bold">本周访问量趋势</text>
-  
+
   <!-- Grid lines -->
   <line x1="${padding}" y1="${padding}" x2="${width - padding}" y2="${padding}" stroke="#e0e7ed" stroke-dasharray="4" />
   <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" stroke="#e0e7ed" stroke-dasharray="4" />

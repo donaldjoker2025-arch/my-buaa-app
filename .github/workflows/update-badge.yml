@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   update-badge:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -22,21 +23,25 @@ jobs:
           node-version: '22'
 
       - name: Install Dependencies
-        run: npm install @supabase/supabase-js
+        run: npm ci
 
       - name: Generate Badge
         run: node scripts/generate-badge.mjs
 
       - name: Commit and Push Changes
+        id: publish-badge
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
           git add public/visits-badge.svg
-          git commit -m "chore: update visitor badge [skip ci]" || exit 0
-          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
-          git push
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: update visitor badge [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "updated=true" >> "$GITHUB_OUTPUT"
 
       - name: Trigger Deploy
+        if: steps.publish-badge.outputs.updated == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run deploy-pages.yml --ref main
