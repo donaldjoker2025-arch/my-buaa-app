@@ -1789,6 +1789,13 @@ function MentorLabSection({
 }
 
 const FeedbackSection = memo(() => {
+  const [feedbackUnavailable, setFeedbackUnavailable] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!document.querySelector('.utterances-frame')) setFeedbackUnavailable(true);
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, []);
   const containerRef = useCallback((elem) => {
     if (!elem) return;
     // Check if the script is already appended to prevent duplicate iframes in React StrictMode
@@ -1798,6 +1805,7 @@ const FeedbackSection = memo(() => {
     script.src = "https://utteranc.es/client.js";
     script.async = true;
     script.crossOrigin = "anonymous";
+    script.addEventListener("error", () => setFeedbackUnavailable(true), { once: true });
     script.setAttribute("repo", "donaldjoker2025-arch/my-buaa-app");
     script.setAttribute("issue-term", "pathname");
     script.setAttribute("label", "内测意见");
@@ -1830,7 +1838,8 @@ const FeedbackSection = memo(() => {
           </div>
         </div>
       </div>
-      <div className="filter-panel" style={{ minHeight: "400px", padding: "10px", display: "flex", flexDirection: "column" }}>
+      {feedbackUnavailable && <p role="status">内嵌评论暂未加载，可以使用上方的 GitHub 反馈入口。</p>}
+      <div hidden={feedbackUnavailable}>
         <div ref={containerRef} style={{ flex: 1, width: "100%" }} />
       </div>
     </div>

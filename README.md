@@ -123,6 +123,7 @@ npm run audit:directions
 * `npm run build`：构建生产版本
 * `npm run preview`：本地预览构建结果
 * `npm run lint`：运行 ESLint
+* `npm test`：运行检索、测验、存储、访问量和本地 PostgreSQL 迁移测试
 * `npm run generate:details`：重新抓取并生成 `src/supervisorDetails.js`
 * `npm run audit:directions`：审查方向与导师索引的一致性
 * `npm run deploy:release -- <版本号>`：手动发布一个带版本号的 GitHub Pages 归档版本
@@ -159,6 +160,14 @@ npm run generate:details
 * 测验答案、实验室偏好、对比台、待联系名单和待审补充保存在当前浏览器。刷新后可继续使用，清除站点数据会一并移除。
 * 访问图和 README 徽章按北京时间读取已有的 Supabase 访问计数。服务不可用时，导师查询仍可使用。
 * 内测反馈通过 GitHub Issues 公开发布。不要在公开帖子里填写个人联系方式或其他隐私信息。
+
+### 更新 Supabase 访问计数表
+
+导师名单和公开资料保存在仓库中。Supabase 只保存按日聚合的访问计数。
+
+1. 在备份或测试项目中，用 Supabase SQL Editor 运行 [supabase-setup.sql](./supabase-setup.sql)。脚本在一个事务内执行，可重复运行并保留历史记录。若发现历史计数为空或为负数，脚本会回滚，先核验数据再重试。
+2. 先将 v0.2 部署到站点，再由数据库管理员在生产项目运行同一脚本。脚本会收回旧 `increment_visit(date)` 函数的公开调用权限，保留新函数。匿名和登录用户可读计数，只能通过新函数累加北京时间当天的计数。
+3. 部署后打开首页的「数据与来源」，检查近七日访问量。该统计会按浏览器会话尽量去重，仅供参考，不具备服务端防刷能力。
 
 ## 发布、版本管理与回退
 

@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 import process from "node:process";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 
+const require = createRequire(import.meta.url);
 const REPO_BASE = "/my-buaa-app/";
 const RELEASE_PREFIX = "releases";
 const [mode, releaseName] = process.argv.slice(2);
@@ -17,12 +20,9 @@ function run(command, args, options = {}) {
   });
 
   if (result.status !== 0) {
+    if (result.error) console.error(result.error.message);
     process.exit(result.status ?? 1);
   }
-}
-
-function getNpxCommand() {
-  return process.platform === "win32" ? "npx.cmd" : "npx";
 }
 
 function normalizeReleaseName(value) {
@@ -47,17 +47,20 @@ const basePath = mode === "stable" ? REPO_BASE : `${REPO_BASE}${RELEASE_PREFIX}/
 const destPath = mode === "stable" ? "." : `${RELEASE_PREFIX}/${releaseId}`;
 const commitMessage = mode === "stable" ? "Deploy stable site" : `Deploy release ${releaseId}`;
 const repoUrl = process.env.GH_PAGES_REPO_URL?.trim();
+const buildOnly = process.env.BUAA_BUILD_ONLY === "1";
 
 console.log(`\nBuilding ${mode === "stable" ? "stable" : `release ${releaseId}`} with base: ${basePath}`);
-run(getNpxCommand(), ["vite", "build"], {
+run(process.execPath, [fileURLToPath(new URL("../node_modules/vite/bin/vite.js", import.meta.url)), "build"], {
   env: {
     ...process.env,
     BUAA_APP_BASE: basePath,
   },
 });
 
+if (buildOnly) process.exit(0);
+
 const publishArgs = [
-  "gh-pages",
+  require.resolve("gh-pages/bin/gh-pages.js"),
   "-d",
   "dist",
   "--dest",
@@ -72,7 +75,7 @@ if (repoUrl) {
 }
 
 console.log(`\nPublishing to gh-pages destination: ${destPath}`);
-run(getNpxCommand(), publishArgs);
+run(process.execPath, publishArgs);
 
 if (mode === "stable") {
   console.log(`\nStable URL: https://donaldjoker2025-arch.github.io${REPO_BASE}`);
