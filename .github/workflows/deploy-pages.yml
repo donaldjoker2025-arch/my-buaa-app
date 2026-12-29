@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+
       - name: Lint source
         run: npm run lint
 
@@ -40,6 +43,16 @@ jobs:
 
       - name: Audit supervisor data
         run: npm run audit:directions
+
+      - name: Audit official snapshot and academic works
+        run: npm run audit:official
+
+      - name: Build site for browser regression
+        run: npm run build
+      - name: Install Chromium for browser regression
+        run: npx playwright-core install --with-deps chromium
+      - name: Run browser regression
+        run: npm run test:browser
 
       - name: Configure Git author
         run: |

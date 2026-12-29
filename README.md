@@ -16,6 +16,8 @@
 
 ## 功能概览
 
+正式版包含七个模块，分别是导师索引、星云图谱、匹配测试、学术成果、择导实验室、培养方向、来源与反馈。
+
 ### 导师索引
 
 * 工作台式首页，展示导师/师资记录、方向索引、公开邮箱和招生线索概况
@@ -27,6 +29,12 @@
 * 6 道 BMETI 科研兴趣题，支持返回上一题、重做并在本机续答。
 * 根据公开方向标签提供最多 6 位建议了解的导师。相同答案和数据得到相同结果，匹配档位仅描述方向重合度。
 * 星图用节点大小展示方向覆盖人数，可用方向列表、搜索或节点进入导师索引。
+
+### 学术成果
+
+* 从学院个人页整理论文、专利和著作线索，可按学院、年份、成果类别和关键词筛选。
+* 导师详情和成果索引可互相跳转。成果条目附个人页来源，已公开的 DOI 可直接打开。
+* 索引只覆盖公开主页中可辨认的条目。专利的申请、授权和有效性需要另外核实。
 
 ### 择导实验室
 
@@ -49,15 +57,7 @@
 
 ## 数据来源
 
-项目当前依赖以下公开页面：
-
-* 北京航空航天大学生物与医学工程学院：硕士研究生培养方向设置及指导教师对照表
-* 北京航空航天大学生物与医学工程学院：师资队伍页面
-* 北京航空航天大学生物与医学工程学院：医工交叉学科群 2026 年博士生招生资格导师名单
-* 北京航空航天大学医学科学与工程学院：人员列表
-* 北京航空航天大学医学科学与工程学院：师资人员详细索引
-* 北京航空航天大学医学科学与工程学院：医工交叉学科群 2026 年博士研究生招生工作方案
-* 北京航空航天大学教师主页系统：生物与医学工程学院、医学院教师列表及教师索引
+现行目录从[生物与医学工程学院师资目录](https://bme.buaa.edu.cn/szdw/qtjs.htm)、[医学科学与工程学院师资目录](https://ygy.buaa.edu.cn/szdw/qtjs.htm)和相应的个人主页提取。2027 年招生线索来自[博士招生资格名单](https://bme.buaa.edu.cn/info/1184/8572.htm)和[推免直博名单](https://bme.buaa.edu.cn/info/1184/8283.htm)。两个学院中同名条目保留各自来源。无法无歧义匹配的姓名会进入复核报告。历史资料通过导师索引的开关查看，默认不进入现行索引及匹配结果。
 
 ## 技术栈
 
@@ -73,14 +73,16 @@
 ├─ src/
 │  ├─ App.jsx                  # 主页面与核心交互逻辑
 │  ├─ index.css                # 全局样式
-│  ├─ supervisorDetails.js     # 自动生成的导师详情数据
+│  ├─ officialDirectory.json   # 现行目录和招生线索
+│  ├─ supervisorDetails.js     # 历史师资资料
 │  └─ communityNotes.js        # 已审核社区补充
 ├─ scripts/
 │  ├─ generate-supervisor-details.mjs
+│  ├─ refresh-official-data.mjs
 │  ├─ audit-supervisor-directions.mjs
 │  ├─ supervisor-manual-overrides.js
 │  └─ deploy-gh-pages.mjs
-├─ public/
+├─ public/                     # 学术成果快照及静态资源
 └─ vite.config.js
 ```
 
@@ -88,7 +90,7 @@
 
 ### 环境要求
 
-* Node.js 22.13+（CI 使用 Node.js 22）
+* Node.js 22.22.2 或更新的 22.x（与 CI 一致）
 * 使用所选 Node.js 随附的 npm
 
 ### 安装依赖
@@ -115,6 +117,8 @@ npm run build
 npm run lint
 npm test
 npm run audit:directions
+npm run audit:official
+npm audit
 ```
 
 ## 常用脚本
@@ -131,23 +135,13 @@ npm run audit:directions
 
 ## 数据维护约定
 
-### 详情数据
+### 现行师资和成果快照
 
-运行：
+使用 `npm run refresh:official -- --check` 只抓取和校验，使用 `npm run refresh:official` 生成有实际变化的候选快照。若要只记录一次无变化的核验日期，可以追加 `--record-check`。当前发布读取 `src/officialDirectory.json` 和 `public/academic-works.json`，复核报告位于 `.codex-cache/official-review.json`。旧 `generate:details` 命令只维护历史资料。
 
-```bash
-npm run generate:details
-```
+GitHub Actions 每周一北京时间 09:17 运行，也可以手动运行。数据发生变化时，工作流附上复核报告和差异，并为通过校验的候选数据开审核 PR。官网页面失败、身份校验异常或某学院的名单、方向、邮箱或某类成果覆盖率明显下降时，工作流保留现行快照。维护者应先核对差异，再合并 PR。首次推送后需确认仓库允许 GitHub Actions 创建 PR。若权限受限，运行产物仍提供报告和补丁。
 
-会从公开官网页面、北航教师主页系统和本地缓存重新生成 `src/supervisorDetails.js`，用于补充：
-
-* 个人主页入口
-* 公开邮箱
-* 硕导 / 博导标签
-* 科研摘要
-* 招生线索
-
-对于无法安全自动匹配到教师主页的姓名，可在 `scripts/supervisor-manual-overrides.js` 中补充最小必要的公开来源字段，例如 `officialUrl`、`teacherHomeUrl`、`title`、`email` 与导师资格标签。
+招生公告换届时，先在 `src/officialSources.js` 审核并替换公告来源，然后本地试跑。姓名与学院或邮箱有冲突时，先由人工核对公告，不给相关教师自动挂招生标签。
 
 ### 社区补充审核
 
@@ -166,8 +160,8 @@ npm run generate:details
 导师名单和公开资料保存在仓库中。Supabase 只保存按日聚合的访问计数。
 
 1. 在备份或测试项目中，用 Supabase SQL Editor 运行 [supabase-setup.sql](./supabase-setup.sql)。脚本在一个事务内执行，可重复运行并保留历史记录。若发现历史计数为空或为负数，脚本会回滚，先核验数据再重试。
-2. 先将 v0.2 部署到站点，再由数据库管理员在生产项目运行同一脚本。脚本会收回旧 `increment_visit(date)` 函数的公开调用权限，保留新函数。匿名和登录用户可读计数，只能通过新函数累加北京时间当天的计数。
-3. 部署后打开首页的「数据与来源」，检查近七日访问量。该统计会按浏览器会话尽量去重，仅供参考，不具备服务端防刷能力。
+2. 先推送并确认 v0.2 部署到站点，再由数据库管理员在生产项目运行同一脚本。脚本会收回旧 `increment_visit(date)` 函数的公开调用权限，保留新函数。匿名和登录用户可读计数，只能通过新函数累加北京时间当天的计数。
+3. 迁移后用新浏览器会话打开正式站点，展开首页统计，确认今日计数可读并能通过新函数更新。该统计会按浏览器会话尽量去重，仅供参考，不具备服务端防刷能力。
 
 ## 发布、版本管理与回退
 
@@ -189,7 +183,17 @@ npm run generate:details
 git push origin main
 ```
 
-稳定版网页就会自动更新，不需要再手动执行 deploy 脚本。
+稳定版网页会在 Actions 通过检查并发布后更新。确认线上导师索引、学术成果和访问统计可用，再创建归档 tag。
+
+发布检查包含代码检查、回归测试、数据审计和浏览器回归。可在本地复现浏览器检查：
+
+```bash
+npm run build
+npx playwright-core install chromium
+npm run test:browser
+```
+
+如果本机已有 Microsoft Edge，可通过 `BUAA_BROWSER_CHANNEL=msedge` 运行同一流程。
 
 ### 推荐发布流程
 

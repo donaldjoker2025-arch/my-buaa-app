@@ -1,0 +1,74 @@
+name: Refresh official mentor data
+
+on:
+  schedule:
+    - cron: '17 1 * * 1' # Monday 09:17 in Beijing
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: official-mentor-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - name: Fetch sources and validate candidate data
+        run: npm run refresh:official
+      - name: Check candidate files
+        run: |
+          npm run audit:official
+          npm test
+          npm run build
+      - name: Save review report and patch
+        if: always()
+        run: |
+          mkdir -p .codex-cache
+          git diff -- src/officialDirectory.json public/academic-works.json > .codex-cache/official-changes.patch
+          if test -f .codex-cache/official-review.json; then
+            node -e 'const fs=require("fs"); const data=JSON.parse(fs.readFileSync(".codex-cache/official-review.json")); console.log("### Official data refresh · " + data.date); console.log(data.error ?? (data.changes?.changed ? "Candidate changes passed data validation. Review the attached report before merging." : "No changes to publish."));' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: official-data-review
+          path: |
+            .codex-cache/official-review.json
+            .codex-cache/official-changes.patch
+          retention-days: 30
+          include-hidden-files: true
+      - name: Open review pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- src/officialDirectory.json public/academic-works.json; then exit 0; fi
+          pending=$(gh pr list --base main --state open --search 'in:title "chore: refresh official mentor data"' --json number --jq 'length')
+          if [ "$pending" -gt 0 ]; then
+            echo 'An official data review is already open. The latest report and patch are available in the run artifacts.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="automation/official-data-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch --create "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/officialDirectory.json public/academic-works.json
+          git commit -m 'chore: refresh official mentor data'
+          git push origin "HEAD:refs/heads/$branch"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if ! gh pr create --base main --head "$branch" --title 'chore: refresh official mentor data' --body "Review teacher changes, unmatched admissions entries, and source issues in the [workflow artifacts]($run_url) before merging. No published data has changed."; then
+            echo "Could not open a pull request. Candidate branch: $branch. Check whether GitHub Actions is permitted to create pull requests." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi

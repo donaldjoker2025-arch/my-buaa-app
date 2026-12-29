@@ -13,7 +13,10 @@
     "preview": "vite preview",
     "deploy": "npm run deploy:stable",
     "deploy:stable": "node scripts/deploy-gh-pages.mjs stable",
-    "deploy:release": "node scripts/deploy-gh-pages.mjs release"
+    "deploy:release": "node scripts/deploy-gh-pages.mjs release",
+    "audit:official": "node scripts/audit-official-data.mjs",
+    "refresh:official": "node scripts/refresh-official-data.mjs",
+    "test:browser": "node scripts/test-browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.1",
@@ -27,12 +30,17 @@
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.1",
-    "cheerio": "^1.2.0",
     "eslint": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "gh-pages": "^6.3.0",
     "globals": "^17.6.0",
+    "jquery": "^4.1.0",
+    "jsdom": "^31.3.0",
+    "playwright-core": "1.66.1",
     "vite": "^8.0.12"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   }
 }

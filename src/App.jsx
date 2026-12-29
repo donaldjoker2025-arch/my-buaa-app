@@ -47,20 +47,16 @@ const GithubIcon = ({ size = 24, className = "" }) => (
     <path d="M15 22v-4a4.8 4.8 0 0 0-1-3.02c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.15c0 5.42 3.3 6.61 6.44 7A4.8 4.8 0 0 0 9 18v4"></path>
   </svg>
 );
+import directory from "./officialDirectory.json";
+import { schoolsByKey, admissionsSources } from "./officialSources.js";
 import { bmeDirections, msePeople } from "./roster.js";
 import { supervisorDetails } from "./supervisorDetails";
 import { communityNotes } from "./communityNotes";
 const TopicGalaxy = lazy(() => import("./TopicGalaxy.jsx"));
+const AcademicWorks = lazy(() => import("./AcademicWorks.jsx"));
 const MatchQuiz = lazy(() => import("./MatchQuiz.jsx"));
 
-const BME_SOURCE_URL = "https://bme.buaa.edu.cn/zhaopinHr.aspx?catID=9&curID=713&subcatID=40";
-const BME_TEACHERS_URL = "https://bme.buaa.edu.cn/teachers.aspx?catID=7";
-const BME_SHI_TEACHERS_URL = "https://shi.buaa.edu.cn/xyjslb.jsp?id=1144&lang=zh_CN&st=0&urltype=tsites.CollegeTeacherList&wbtreeid=1001";
-const BME_PHD_2026_URL = "https://bme.buaa.edu.cn/newsInfo.aspx?catID=13&curID=14729&subcatID=1027";
-const MSE_PEOPLE_URL = "https://ygy.buaa.edu.cn/info/1022/3032.htm";
-const MSE_DETAIL_URL = "https://ygy.buaa.edu.cn/szdw1/szryxx.htm";
-const MSE_SHI_TEACHERS_URL = "https://shi.buaa.edu.cn/xyjslb.jsp?id=1189&lang=zh_CN&st=0&urltype=tsites.CollegeTeacherList&wbtreeid=1001";
-const MSE_PHD_2026_URL = "https://ygy.buaa.edu.cn/info/1004/4492.htm";
+const BME_SOURCE_URL = schoolsByKey.bme.directory;
 const SHI_TEACHER_SEARCH_URL = "https://shi.buaa.edu.cn/jssy.jsp?urltype=tree.TreeTempUrl&wbtreeid=1004";
 const noteTypeOptions = [
   "招生名额",
@@ -479,8 +475,52 @@ function buildMseSupervisors() {
   });
 }
 
-const supervisors = [...buildBmeSupervisors(), ...buildMseSupervisors()];
-const searchMentors = createMentorSearch(supervisors);
+const archivedIndex = new Map([...buildBmeSupervisors(), ...buildMseSupervisors()].map(item => [item.id, item]));
+const supervisors = Object.entries(directory.teachers).map(([id, entry]) => {
+  const school = schoolsByKey[entry.school];
+  const topicTags = collectTopicTags(entry.directions);
+  return {
+    id,
+    name: entry.name,
+    schoolKey: entry.school,
+    school: school.name,
+    title: entry.title ?? "师资人员",
+    directions: entry.directions,
+    groups: [school.name],
+    categories: topicTags,
+    topicTags,
+    tags: entry.tags,
+    email: entry.email,
+    admissions: directory.admissions.filter(source => source.ids.includes(id)).map(source => ({
+      label: source.label, sourceUrl: source.source, year: source.year,
+    })),
+    sourceUrl: school.directory,
+    officialUrl: entry.url ?? entry.alternateProfile,
+    profileUrl: entry.url ?? entry.alternateProfile,
+    emailSource: entry.emailSource,
+    directionSource: entry.directionSource,
+    checkedOn: entry.checkedOn,
+    profileStatus: entry.profileStatus,
+  };
+});
+const currentIds = new Set(supervisors.map(item => item.id));
+const archiveRecords = [...archivedIndex.values()].filter(item => !currentIds.has(item.id)).map(item => ({
+  ...item,
+  archived: true,
+  title: "历史方向记录",
+  tags: item.tags.includes("兼职导师") ? ["兼职导师"] : [],
+  email: undefined,
+  admissions: [],
+  researchSummary: undefined,
+  profileUrl: undefined,
+  officialUrl: undefined,
+  profileSourceUrl: undefined,
+  teacherHomeUrl: undefined,
+  sourceUrl: schoolsByKey[item.schoolKey].directory,
+}));
+const allSupervisors = [...supervisors, ...archiveRecords];
+const searchCurrent = createMentorSearch(supervisors);
+const searchWithArchive = createMentorSearch(allSupervisors);
 const schools = ["全部", ...Array.from(new Set(supervisors.map((item) => item.school)))];
 const categories = [
   "全部",
@@ -564,7 +604,7 @@ const mseDirectionAreas = (() => {
 
   return areas;
 })();
-const supervisorIds = new Set(supervisors.map((item) => item.id));
+const supervisorIds = new Set(allSupervisors.map((item) => item.id));
 const mentorLabDefaultProfile = {
   topics: [],
   school: "不限学院",
@@ -578,51 +618,11 @@ const MENTOR_LAB_SHORTLIST_KEY = "buaa-mentor-lab-shortlist";
 const matchTierRank = { high: 3, medium: 2, low: 1 };
 
 const sourceCards = [
-  {
-    title: "生医工学院方向表",
-    desc: "硕士培养方向及指导教师对照表，完整包含生物力学、生物医学材料、细胞与组织工程等方向。",
-    url: BME_SOURCE_URL,
-  },
-  {
-    title: "生医工学院师资页",
-    desc: "用于进一步核对教师身份、主页和联系方式。",
-    url: BME_TEACHERS_URL,
-  },
-  {
-    title: "北航生医工教师主页",
-    desc: "北航教师主页系统中的生物与医学工程学院教师列表，优先用于精确个人主页入口。",
-    url: BME_SHI_TEACHERS_URL,
-  },
-  {
-    title: "2026博士资格名单",
-    desc: "医工交叉学科群 2026 年第一批具有博士生招生资格的导师名单。",
-    url: BME_PHD_2026_URL,
-  },
-  {
-    title: "医工学院人员列表",
-    desc: "医学科学与工程学院官网发布的按姓氏排列人员列表。",
-    url: MSE_PEOPLE_URL,
-  },
-  {
-    title: "医工学院师资详情索引",
-    desc: "医学科学与工程学院师资人员详细分页索引。",
-    url: MSE_DETAIL_URL,
-  },
-  {
-    title: "北航医学院教师主页",
-    desc: "北航教师主页系统中的医学院教师列表，用于补充医工学院师资个人主页入口。",
-    url: MSE_SHI_TEACHERS_URL,
-  },
-  {
-    title: "2026博士招生方案",
-    desc: "医学科学与工程学院发布的医工交叉学科群 2026 年博士研究生招生工作方案。",
-    url: MSE_PHD_2026_URL,
-  },
-  {
-    title: "北航教师主页索引",
-    desc: "按姓名检索北航教师主页系统；同名教师和跨院任职需进一步核验。",
-    url: SHI_TEACHER_SEARCH_URL,
-  },
+  ...Object.values(schoolsByKey).map(school => ({ title: school.name + "全体教师目录", desc: "最新一次核验使用的师资、职称和公开邮箱来源。", url: school.directory })),
+  { title: "医工交叉学科群博士资格名单", desc: "名单按公告年份和批次显示，可能随招生指标调整。", url: admissionsSources.doctoral },
+  { title: "推免直博导师名单", desc: "以公告匹配的姓名、院系及公开邮箱辅助核验。", url: admissionsSources.direct },
+  { title: "博士招生工作方案", desc: "查看报考条件、时间及当年招生安排。", url: admissionsSources.policy },
+  { title: "北航教师主页索引", desc: "补充检索。遇到同名时核对院系、研究方向和联系方式。", url: SHI_TEACHER_SEARCH_URL },
 ];
 
 function getDirectionItems(item) {
@@ -680,12 +680,11 @@ function getProfileLinkLabel(url) {
 function getEvidenceItems(item) {
   return [
     { label: "学院官网来源", active: Boolean(item.officialUrl ?? item.sourceUrl) },
-    { label: "北航教师主页", active: isBuaaTeacherHome(item.teacherHomeUrl ?? item.profileUrl) },
+    { label: "已核对个人页姓名", active: item.profileStatus === "verified" },
     { label: "公开方向索引", active: getDirectionItems(item).length > 0 },
     { label: "公开邮箱", active: Boolean(item.email) },
     { label: "导师资格标签", active: hasAdvisorTag(item) },
-    { label: "科研/基金摘要", active: Boolean(item.researchSummary) },
-    { label: "2026招生线索", active: Boolean(item.admissions?.length) },
+    { label: "招生名单线索", active: Boolean(item.admissions?.length) },
   ];
 }
 
@@ -795,7 +794,7 @@ function buildMentorLabEntry(item, profile) {
     matchReasons.push("有公开邮箱");
   }
   if (item.admissions?.length) {
-    matchReasons.push("有 2026 招生线索");
+    matchReasons.push("有可回查的招生公告");
   }
   if (evidence.count >= 6) {
     matchReasons.push("资料较完整");
@@ -882,7 +881,7 @@ function getStudentClues(item) {
   }
 
   if (item.admissions?.length) {
-    clues.push("匹配到 2026 博士招生资格名单线索；招生名额和专业方向仍需以学院后续通知与导师确认为准。");
+    clues.push("匹配到学院公布的招生名单线索；招生名额和专业方向仍需以学院后续通知与导师确认为准。");
   }
 
   if (item.tags.includes("兼职导师")) {
@@ -948,7 +947,7 @@ function SourceNotice() {
       <div>
         <p>数据说明</p>
         <span>
-          本页优先展示官网可核验信息：生医工学院按官方硕士培养方向表汇总，医工学院按官网人员列表和师资详情索引汇总。未由公开页面直接确认的职称、评价、主观打分不再展示。
+          两院全体教师目录、个人资料页与招生公告分别核验。师资记录不等于当年招生资格，未公开或有冲突的字段留待复核。
         </span>
       </div>
     </div>
@@ -1024,7 +1023,7 @@ function CommunityNotesPanel({ item, pendingCount, onSubmitNote }) {
         <p className="detail-copy">暂无已审核学生补充。</p>
       )}
 
-      {pendingCount > 0 && <p className="detail-note">本机已有 {pendingCount} 条关于该导师的待审核补充，可在“来源与建议”页复制审核。</p>}
+      {pendingCount > 0 && <p className="detail-note">本机已有 {pendingCount} 条关于该导师的待审核补充，可在“来源与反馈”页复制审核。</p>}
       {submitted && <p className="detail-note">已加入本机待审核队列，审核通过前不会展示给其他访问者。</p>}
 
       {showForm && (
@@ -1119,7 +1118,7 @@ function PendingReviewPanel({ pendingSubmissions, onClearPending }) {
   );
 }
 
-const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote }) {
+const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, pendingCount, onSubmitNote, onOpenWorks }) {
   const directions = getDirectionItems(item);
   const evidence = getEvidenceSummary(item);
   const progress = `${(evidence.count / evidence.total) * 100}%`;
@@ -1140,7 +1139,7 @@ const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, 
             <div className="supervisor-card__chips">
               <Chip tone={item.school === "医学科学与工程学院" ? "blue" : "green"}>{item.school}</Chip>
               {summaryTags.map((tag) => <Chip key={tag} tone={getTagTone(tag)}>{tag}</Chip>)}
-              <Chip tone="slate">{evidence.label}</Chip>
+              <Chip tone="slate">{item.archived ? "历史记录 · 待复核" : item.profileStatus === "verified" ? "个人页已核对" : "待核对个人页"}</Chip>
             </div>
           </div>
         </div>
@@ -1169,6 +1168,15 @@ const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, 
 
       {expanded && (
         <div className="supervisor-card__detail">
+          <div className="detail-panel">
+            <span className="detail-label">来源核验</span>
+            <p className="detail-copy">{item.archived ? "此记录来自历史方向表或师资索引，当前学院目录未匹配。以前的联系方式和招生标签不再展示。" : item.profileStatus === "verified" ? "已按学院师资目录与个人页核对姓名。最近核验 " + item.checkedOn : "本次目录已列出此人，个人页没有可核验的链接或暂不可读。"}</p>
+            <div className="inline-actions">
+              {!item.archived && <button type="button" className="link-button" onClick={() => onOpenWorks(item.id)}>查看学术成果</button>}
+              {item.emailSource && <a className="link-button" href={item.emailSource} target="_blank" rel="noreferrer">邮箱来源</a>}
+              {item.directionSource && <a className="link-button" href={item.directionSource} target="_blank" rel="noreferrer">研究方向来源</a>}
+            </div>
+          </div>
           <div className="detail-grid">
             <div className="detail-panel">
               <span className="detail-label">学生选择线索</span>
@@ -1193,7 +1201,8 @@ const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, 
           </div>
 
           <div className="detail-panel">
-            <span className="detail-label">公开方向/索引分类</span>
+            <span className="detail-label">公开方向与索引分类</span>
+            {!item.archived && item.directions.length > 0 && <ul className="plain-list">{item.directions.map(direction => <li key={direction}>{direction}</li>)}</ul>}
             <div className="chip-row">
               {directions.map((direction) => <Chip key={direction}>{direction}</Chip>)}
             </div>
@@ -1207,7 +1216,7 @@ const SupervisorCard = memo(function SupervisorCard({ item, expanded, onToggle, 
                   <div className="chip-row">
                     {advisorTags.map((tag) => <Chip key={tag} tone={getTagTone(tag)}>{tag}</Chip>)}
                   </div>
-                  <p className="detail-note">标签来自教师主页、学院师资页或 2026 博士招生资格名单；报名前仍需按当年目录复核。</p>
+                  <p className="detail-note">标签来自学院官网师资资料；报名前仍需按当年目录复核。</p>
                 </div>
               )}
               {item.researchSummary && (
@@ -1935,6 +1944,8 @@ export default function App() {
   const [schoolFilter, setSchoolFilter] = useState("全部");
   const [catFilter, setCatFilter] = useState("全部");
   const [searchQ, setSearchQ] = useState("");
+  const [includeArchive, setIncludeArchive] = useState(false);
+  const [academicMentor, setAcademicMentor] = useState("");
   const [expanded, setExpanded] = useState(null);
   const [activeTab, setActiveTab] = useState("database");
   const [isSponsorModalOpen, setIsSponsorModalOpen] = useState(false);
@@ -2060,6 +2071,7 @@ export default function App() {
   function handleOpenMentorFromLab(item) {
     openedMentor.current = item.id;
     setActiveTab("database");
+    if (item.archived) setIncludeArchive(true);
     setSchoolFilter(item.school);
     setCatFilter("全部");
     setSearchQ(item.name);
@@ -2067,7 +2079,7 @@ export default function App() {
   }
 
   function handleOpenMentorByName(name, schoolKey) {
-    const item = supervisors.find(m => m.name === name && m.schoolKey === schoolKey);
+    const item = allSupervisors.find(m => m.name === name && m.schoolKey === schoolKey);
     if (item) {
       handleOpenMentorFromLab(item);
     }
@@ -2079,6 +2091,7 @@ export default function App() {
 
   function resetFilters() {
     setSearchQ("");
+    setIncludeArchive(false);
     setCatFilter("全部");
     setSchoolFilter("全部");
     setExpanded(null);
@@ -2093,12 +2106,18 @@ export default function App() {
       { label: "培养方向与索引", value: categories.length - 1, icon: Layers },
       { label: "公开邮箱记录", value: emailCount, icon: Mail },
       { label: "硕/博导标签", value: advisorTagCount, icon: ClipboardCheck },
-      { label: "2026招生线索", value: admissionCount, icon: GraduationCap },
+      { label: "招生名单线索", value: admissionCount, icon: GraduationCap },
     ];
   }, []);
 
-  const filtered = useMemo(() => searchMentors(searchQ, schoolFilter, catFilter), [catFilter, schoolFilter, searchQ]);
-  const hasFilters = Boolean(searchQ || catFilter !== "全部" || schoolFilter !== "全部");
+  const filtered = useMemo(() => (includeArchive ? searchWithArchive : searchCurrent)(searchQ, schoolFilter, catFilter),
+    [catFilter, schoolFilter, searchQ, includeArchive]);
+  const hasFilters = Boolean(searchQ || catFilter !== "全部" || schoolFilter !== "全部" || includeArchive);
+
+  const handleOpenWorks = useCallback(id => {
+    setAcademicMentor(id);
+    setActiveTab("academic");
+  }, []);
 
   const mentorLabResults = useMemo(() => {
     if (activeTab !== "mentor-lab") return [];
@@ -2124,14 +2143,14 @@ export default function App() {
 
   const mentorCompareItems = useMemo(() => {
     return mentorCompareList
-      .map((id) => supervisors.find((item) => item.id === id))
+      .map((id) => allSupervisors.find((item) => item.id === id))
       .filter(Boolean)
       .map((item) => buildMentorLabEntry(item, mentorLabProfile));
   }, [mentorCompareList, mentorLabProfile]);
 
   const mentorShortlistItems = useMemo(() => {
     return mentorShortlist
-      .map((id) => supervisors.find((item) => item.id === id))
+      .map((id) => allSupervisors.find((item) => item.id === id))
       .filter(Boolean)
       .map((item) => buildMentorLabEntry(item, mentorLabProfile))
       .sort((a, b) => compareMentorLabEntries(a, b, mentorLabProfile));
@@ -2169,10 +2188,10 @@ export default function App() {
     { id: "database", label: "导师索引", icon: Search },
     { id: "topic-galaxy", label: "星云图谱", icon: Network },
     { id: "match-quiz", label: "匹配测试", icon: Sparkles },
-    { id: "feedback", label: "内测意见", icon: MessageSquare },
+    { id: "academic", label: "学术成果", icon: BookOpen },
     { id: "mentor-lab", label: "择导实验室", icon: BarChart3 },
     { id: "directions", label: "培养方向", icon: GraduationCap },
-    { id: "sources", label: "来源与建议", icon: LinkIcon },
+    { id: "sources", label: "来源与反馈", icon: LinkIcon },
   ];
 
   const handleShare = async () => {
@@ -2228,7 +2247,7 @@ export default function App() {
             type="button"
             className={activeTab === id ? "tab tab--active" : "tab"}
             aria-current={activeTab === id ? "page" : undefined}
-            onClick={() => setActiveTab(id)}
+            onClick={() => { if (id === "academic") setAcademicMentor(""); setActiveTab(id); }}
           >
             <Icon aria-hidden="true" />
             {label}
@@ -2279,6 +2298,7 @@ export default function App() {
                 </select>
               </label>
             </div>
+            <label className="include-archive"><input type="checkbox" checked={includeArchive} onChange={event => setIncludeArchive(event.target.checked)} /> 同时显示历史记录</label>
           </div>
 
           {!filtered.length && <div className="mentor-lab-empty">
@@ -2295,6 +2315,7 @@ export default function App() {
                 onToggle={handleToggleExpand}
                 pendingCount={pendingCounts.get(getPendingKey(item)) ?? 0}
                 onSubmitNote={handleSubmitNote}
+                onOpenWorks={handleOpenWorks}
               />
             ))}
           </div>
@@ -2326,7 +2347,7 @@ export default function App() {
       {activeTab === "directions" && (
         <section className="content-section">
           <SectionTitle eyebrow="培养方向" title="按官方方向与公开研究方向查看导师池">
-            生医工学院继续保留官方培养方向表；医工学院补充为基于官网研究方向的聚类展示，方便把两院导师一起纳入反向筛选。
+            生医工学院保留历史培养方向表供追溯，医工学院展示按现行个人页资料整理的研究方向。
           </SectionTitle>
 
           <div className="direction-section">
@@ -2334,9 +2355,9 @@ export default function App() {
               <div>
                 <span className="eyebrow">生医工学院</span>
                 <h3>官方培养方向表</h3>
-                <p>已恢复并保留生物力学、生物医学材料、细胞与组织工程等官方方向，方便按专业兴趣反向查找导师。</p>
+                <p>保留生物力学、生物医学材料、细胞与组织工程等历史分类。点击姓名可查看当前资料或待复核的历史记录。</p>
               </div>
-              <Chip tone="green">官方培养方向</Chip>
+              <Chip tone="slate">历史培养方向</Chip>
             </div>
             <div className="direction-grid">
               {bmeDirections.map((area, index) => <DirectionCard key={`${area.group}-${area.code}`} area={area} style={{ animationDelay: `${index * 0.06}s` }} onOpenMentor={name => handleOpenMentorByName(name, "bme")} />)}
@@ -2370,16 +2391,21 @@ export default function App() {
         <MatchQuiz supervisors={supervisors} onOpenMentor={handleOpenMentorFromLab} />
       )}
 
-      {activeTab === "feedback" && (
-        <FeedbackSection />
+      {activeTab === "academic" && (
+        <AcademicWorks mentors={supervisors} selectedMentor={academicMentor} onOpenMentor={handleOpenMentorFromLab} />
       )}
 
       {activeTab === "sources" && (
         <section className="content-section">
-          <SectionTitle eyebrow="来源与建议" title="把不确定信息留给官网复核">
+          <SectionTitle eyebrow="来源与反馈" title="把不确定信息留给官网复核">
             页面只做公开信息索引和联系准备提示，不替代当年招生目录、学院通知或导师本人确认。
           </SectionTitle>
 
+          <div className="detail-panel">
+            <span className="detail-label">最近核验 {directory.date}</span>
+            <p className="detail-copy">现行目录 {supervisors.length} 条 · 已核对个人页 {supervisors.filter(item => item.profileStatus === "verified").length} 条 · 历史待复核 {archiveRecords.length} 条</p>
+            <p className="detail-note">个人页核对指页面姓名与学院目录一致。招生公告及学术成果另附来源，无法确认的项目不并入现行资料。</p>
+          </div>
           <PendingReviewPanel pendingSubmissions={pendingSubmissions} onClearPending={handleClearPending} />
 
           <div className="source-grid">
@@ -2398,6 +2424,7 @@ export default function App() {
             ))}
           </div>
 
+          <FeedbackSection />
           <div className="advice-layout">
             <div className="checklist-panel">
               <div className="checklist-panel__title">

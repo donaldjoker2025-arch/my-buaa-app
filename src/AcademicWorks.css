@@ -1,0 +1,18 @@
+/* Use the same blue and slate palette as the mentor directory. */
+.academic-section { min-width: 0; }
+.academic-filters, .academic-list { display: grid; gap: 12px; }
+.academic-selects { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.academic-list { list-style: none; margin: 0; padding: 0; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.academic-list:empty { display: none; }
+.academic-list li { min-width: 0; padding: 14px 18px; }
+.academic-list li + li { border-top: 1px solid var(--line); }
+.academic-meta, .academic-links, .academic-mentor-filter { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.academic-meta > span { color: #0b6757; font-weight: 650; }
+.academic-meta button { background: none; border: none; color: var(--blue); cursor: pointer; padding: 4px 0; text-align: left; font-weight: 700; }
+.academic-meta button span, .academic-count, .academic-links span { color: var(--text-muted); font-weight: 400; }
+.academic-count { margin: 0; font-size: 14px; }
+.academic-citation { max-width: 92ch; margin: 6px 0 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.academic-links a { color: var(--blue); text-underline-offset: 3px; }
+.academic-links svg { vertical-align: text-bottom; width: 14px; }
+.academic-more { align-self: start; }
+@media (max-width: 560px) { .academic-selects { grid-template-columns: 1fr 1fr; } .academic-selects .field:first-child { grid-column: 1 / -1; } .academic-list li { padding: 12px; } }

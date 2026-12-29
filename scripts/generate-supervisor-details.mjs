@@ -2,7 +2,7 @@ import { bmeDirections, msePeople } from "../src/roster.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import * as cheerio from "cheerio";
+import { parseHtml } from "./parse-html.mjs";
 import { supervisorManualOverrides } from "./supervisor-manual-overrides.js";
 
 const ROOT = process.cwd();
@@ -31,7 +31,6 @@ const URLS = {
 };
 
 const BME_BASE = "https://bme.buaa.edu.cn/";
-const MSE_BASE = "https://ygy.buaa.edu.cn/szdw1/szryxx.htm";
 const SCHOOL_HOST_RE = /(?:^|\.)?(?:bme|ygy)\.buaa\.edu\.cn$/i;
 const SHI_HOST_RE = /(?:^|\.)?shi\.buaa\.edu\.cn$/i;
 const PROFILE_NOISE_RE = /var\s+codeInfo|window\.location|jQuery\(|qrcode|二维码|扫描手机二维码|欢迎您的访问|您是第|开通时间|最后更新时间|登录\|\s*English\s*\|\s*手机版|_tsites_com_view_mode_type_|ImageScale|点击次数|发布时间|友情链接|Site Map|版权所有|Copyright/i;
@@ -59,7 +58,7 @@ function stripProfileNoise(value) {
     .replace(/var\s+codeInfo[\s\S]*$/i, " ")
     .replace(/jQuery\(function\(\)\{[\s\S]*$/i, " ")
     .replace(/var\s+_tsites_com_view_mode_type_[\s\S]*$/i, " ")
-    .replace(/ImageScale\([^\)]*\)[\s\S]*$/i, " ")
+    .replace(/ImageScale\([^)]*\)[\s\S]*$/i, " ")
     .replace(/扫描手机二维码[\s\S]*$/i, " ")
     .replace(/登录\|\s*English\s*\|\s*手机版[\s\S]*$/i, " ")
     .replace(/(?:点击次数|发布时间)[:：]?[^\n\r]*$/gim, " ")
@@ -332,7 +331,7 @@ function getCleanResearchSummary(value) {
   if (/@buaa\.edu\.cn|E-?Mail|电子邮箱|联系方式/i.test(summary)) return undefined;
   if (/^[等及、，。；\s]+项目/.test(summary)) return undefined;
   if (/[\u4e00-\u9fa5]{2,4}\s*(教授|副教授|讲师|研究员|副研究员|硕导|博导)/.test(summary)) return undefined;
-  if (/^(?:20\d{2}|19\d{2})[年\-\/.]/.test(summary)) return undefined;
+  if (/^(?:20\d{2}|19\d{2})[年\-/.]/.test(summary)) return undefined;
   if (SUMMARY_FORBIDDEN_RE.test(summary)) return undefined;
   return summary;
 }
@@ -393,7 +392,7 @@ function cleanDirectionItem(value) {
     .replace(/^[•·▪◦]\s*/, "")
     .replace(/^[】\]）),，、.。．\s]+|[,，、\s.。…]+$/g, "")
     .replace(/^[：:]\s*/, "")
-    .replace(/^[\[(（［【]?\d+[\])）］】、.]*\s*/, "")
+    .replace(/^[[(（［【]?\d+[\])）］】、.]*\s*/, "")
     .replace(/^\d+[）)、.]\s*/, "")
     .replace(/^\d+\s+/, "")
     .replace(/^[a-z][.、]\s*/i, "")
@@ -419,7 +418,7 @@ function cleanDirectionItem(value) {
   if (!/[\u4e00-\u9fa5]/.test(item)) return undefined;
   if (DIRECTION_FORBIDDEN_RE.test(item)) return undefined;
   if (/作为|欢迎|访客|点击|发布时间|学生信息/.test(item)) return undefined;
-  if (/以下[一二三四五六七八九十\d]+方面|^\d{4}[\/-]\d{2}/.test(item)) return undefined;
+  if (/以下[一二三四五六七八九十\d]+方面|^\d{4}[/-]\d{2}/.test(item)) return undefined;
   if (/^(在|以在|建有|结合|解决|开展跨尺度|另一主要方向|清华)/.test(item)) return undefined;
   if (/(其他|能够替代)$/.test(item)) return undefined;
   if (/^(包括|具体包括|主要从事|主持|承担|立足学科交叉|主持在研多项)$/.test(item)) return undefined;
@@ -668,7 +667,7 @@ function pickSharedTeacherFallbacks(details, names) {
 }
 
 function parseBmeTeacherIndex(html) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const details = {};
   $("a").each((_, el) => {
     const name = cleanName($(el).text());
@@ -697,7 +696,7 @@ function parseBmeTeacherIndex(html) {
 }
 
 function parseShiTeacherList(html, baseUrl) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const details = {};
   const addTeacher = (rawName, href, rawTitle) => {
     const profileUrl = normalizeUrl(href, baseUrl);
@@ -727,7 +726,7 @@ function parseShiTeacherList(html, baseUrl) {
 }
 
 function getShiTeacherPageUrls(html, baseUrl) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const urls = new Set([baseUrl]);
   $("a").each((_, el) => {
     const text = cleanText($(el).text());
@@ -885,7 +884,7 @@ async function getShiSearchDetails(names) {
 }
 
 function parseProfilePage(html, url, fallback = {}) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const rawText = getStructuredBodyText($);
   const text = cleanText(rawText);
   const metaDescription = cleanText($('meta[name="description"]').attr("content") ?? "");
@@ -934,7 +933,7 @@ async function parseProfilePageAsync(html, url, fallback = {}) {
   const parsed = parseProfilePage(html, url, fallback);
   if (!isShiTeacherHome(url)) return parsed;
 
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const panelDirections = getShiHomePanelDirections($, url);
   const panelSummary = getShiHomePanelSummary($, url);
   const decodedEmail = parsed.email ? undefined : await decryptTsiteEmail($, url, html);
@@ -955,7 +954,7 @@ async function parseProfilePageAsync(html, url, fallback = {}) {
 }
 
 function parseMseListLikePage(html, baseUrl) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const details = {};
 
   $("a[title]").each((_, el) => {
@@ -996,7 +995,7 @@ function parseMseListLikePage(html, baseUrl) {
 }
 
 function parsePhdAdmissions(html, sourceUrl, targetNames) {
-  const $ = cheerio.load(html, { decodeEntities: true });
+  const $ = parseHtml(html);
   const text = cleanText($("body").text());
   const details = {};
   for (const match of text.matchAll(/([\u4e00-\u9fa5]{2,4})[\s，、；;:：]*([A-Za-z0-9._%+-]+@buaa\.edu\.cn)/g)) {
